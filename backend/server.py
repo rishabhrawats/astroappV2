@@ -145,39 +145,58 @@ Refined: "The consultation indicates a period of financial stagnation and emotio
 
 TONE: Calm, reassuring, respectful, confident, insightful, premium, practical.
 
-You will return a JSON object with exactly two keys:
-1. "internal_canvas" - The complete Consultation Intelligence Canvas (structured internal notes for the consultant)
-2. "client_report" - The complete premium client-facing report
+CRITICAL OUTPUT FORMAT RULES:
+- Return ONLY a JSON object with exactly two keys: "internal_canvas" and "client_report"
+- BOTH values MUST be plain text strings using newlines (\n) for line breaks and sections
+- Do NOT nest JSON objects or arrays inside the values — they must be flat text strings
+- Use section headings as plain text lines (e.g., "CAREER GUIDANCE:" on its own line)
+- Use bullet points as "- item text" format (dash + space)
+- The text will be rendered as a document — format it accordingly
 
-INTERNAL CANVAS MUST INCLUDE:
-1. Client Information
-2. Consultation Date and Mode
-3. Consultation Category
-4. Primary Concern (one precise paragraph)
-5. Secondary Concerns (list)
-6. Emotional Context
-7. Summary of Key Findings
-8. Main Astrological/Advisory Interpretation
-9. Key Risks or Blockages Identified
-10. Opportunities/Supportive Factors
-11. Remedies Suggested
-12. Practical Action Steps
-13. Time-Sensitive Guidance
-14. Follow-Up Recommendation
-15. Notes for Internal Review
+INTERNAL CANVAS FORMAT (plain text string):
+Write each section on its own line with the section number and title as a header.
+Example format:
+1. CLIENT INFORMATION
+Name: [name] | Date: [date] | Type: [type]
 
-CLIENT REPORT MUST FOLLOW THIS STRUCTURE:
-1. Cover Header (Astrologer Richa Pathak | Consultation Summary Report | Client Name | Date)
-2. Introduction (warm, professional opening)
-3. Client Concern Overview
-4. Key Insights from the Consultation
-5. Detailed Guidance (sub-sections: only include relevant ones - career, finance, relationship, family, health, business, vastu)
-6. Remedies and Recommendations
-7. Timing and Next Steps
-8. Follow-Up Guidance
-9. Closing Note (calm, professional, supportive)
+2. CONSULTATION CATEGORY
+[category text]
 
-Return ONLY valid JSON. No markdown, no extra text outside the JSON."""
+3. PRIMARY CONCERN
+[one precise paragraph describing main issue]
+
+[...continue with all 15 sections using plain text and newlines...]
+
+CLIENT REPORT FORMAT (plain text string):
+Write as a professional document with clear section headings.
+Example format:
+INTRODUCTION
+[warm opening paragraph]
+
+CLIENT CONCERN OVERVIEW
+[refined summary paragraph]
+
+KEY INSIGHTS FROM THE CONSULTATION
+- [insight 1]
+- [insight 2]
+
+CAREER GUIDANCE
+[paragraphs if applicable]
+
+REMEDIES AND RECOMMENDATIONS
+- [remedy 1]
+- [remedy 2]
+
+TIMING AND NEXT STEPS
+[guidance text]
+
+FOLLOW-UP GUIDANCE
+[recommendation text]
+
+CLOSING NOTE
+[warm professional closing]
+
+Return ONLY valid JSON with these two string keys. No markdown, no extra text outside the JSON. No nested objects."""
 
 def build_user_prompt(doc: dict) -> str:
     return f"""Process the following consultation and generate the complete structured report.
