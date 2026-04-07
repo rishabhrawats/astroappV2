@@ -13,6 +13,7 @@ const C = {
   gold: '#D4AF37',
   textPrimary: '#F8EBD8', textSecondary: '#C2B29D',
   borderSubtle: 'rgba(212, 175, 55, 0.15)',
+  borderStrong: 'rgba(212, 175, 55, 0.4)',
 };
 
 const API = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -250,5 +251,3 @@ const s = StyleSheet.create({
   regenBtn: { backgroundColor: C.cardBg, borderRadius: 14, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: C.borderStrong },
   regenBtnText: { fontSize: 15, fontWeight: '600', color: C.gold },
 });
-
-const borderStrong = 'rgba(212, 175, 55, 0.4)';

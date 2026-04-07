@@ -4,7 +4,7 @@
 **App Name:** Consultation Intelligence Engine  
 **Tagline:** AI-powered system that converts astrology consultation calls into structured, premium client reports  
 **Owner:** Astrologer Richa Pathak  
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Last Updated:** 2026-04-07
 
 ---
@@ -18,6 +18,7 @@ Convert every consultation into clean structured notes, clear issue diagnosis, k
 - **Frontend:** React Native + Expo SDK 54 (expo-router v6)
 - **Backend:** FastAPI (Python) + MongoDB
 - **AI:** GPT-4o (report generation) + Whisper-1 (audio transcription)
+- **Recording:** expo-av (Audio.Recording)
 - **PDF:** expo-print + expo-sharing
 - **Key:** Emergent Universal LLM Key (OpenAI provider)
 
@@ -32,44 +33,53 @@ Convert every consultation into clean structured notes, clear issue diagnosis, k
 - `POST /api/consultations` – Create new consultation
 - `GET /api/consultations` – List all consultations (sorted by date)
 - `GET /api/consultations/{id}` – Get single consultation
+- `PUT /api/consultations/{id}` – Update consultation details
 - `POST /api/consultations/{id}/transcribe` – Upload audio → Whisper transcription
 - `POST /api/consultations/{id}/save-transcript` – Save pasted transcript
 - `POST /api/consultations/{id}/generate-report` – Generate AI report via GPT-4o
 - `DELETE /api/consultations/{id}` – Delete consultation
+- `GET /api/clients` – List unique clients with stats (MongoDB aggregation)
+- `GET /api/clients/{name}/consultations` – All consultations for a client
 
-### Frontend Screens
+### Frontend Screens (v1.1)
 - **Dashboard** (`/dashboard`) – Stats, recent consultations, New Consultation CTA
+- **Clients** (`/clients`) – NEW: Per-client CRM view with session/report counts
 - **History** (`/history`) – Full list with search
 - **Settings** (`/settings`) – Profile, AI model info, brand details
 - **New Consultation** (`/new-consultation`) – Client intake form
-- **Transcript Input** (`/transcript-input?id=`) – Audio upload or text paste
+- **Transcript Input** (`/transcript-input?id=`) – 3 tabs: Live Record | Upload Audio | Paste Text
 - **Processing** (`/processing?id=`) – AI generation loading screen with animation
-- **Report** (`/report?id=`) – Two-tab: Client Report (ivory/premium) + Internal Canvas (dark)
+- **Report** (`/report?id=`) – Two-tab: Client Report + Internal Canvas; WhatsApp/Email/Share/Edit/PDF actions
+- **Client Profile** (`/client-profile?name=`) – NEW: Timeline of all consultations for a client
+- **Edit Consultation** (`/edit-consultation?id=`) – NEW: Pre-filled edit form with Save/Regenerate
 
 ### Consultation Status Flow
 `intake` → `transcribed` → `generating` → `completed`
 
 ---
 
-## What's Been Implemented (2026-04-07)
+## What's Been Implemented
 
-### Core Features
+### v1.0 Core (2026-04-07)
 - [x] Full consultation lifecycle management (create, read, delete)
-- [x] Client intake form (name, DOB, consultation date, type, topic, priority, mode, package, notes)
-- [x] Audio file upload → Whisper-1 transcription (MP3/WAV/M4A/MP4/WEBM, max 25MB)
+- [x] Client intake form (name, DOB, type, topic, priority, mode, package, notes)
+- [x] Audio file upload → Whisper-1 transcription
 - [x] Text transcript paste input
 - [x] GPT-4o AI report generation with master system prompt
 - [x] Internal Consultation Intelligence Canvas (15 structured sections)
 - [x] Premium client-facing report (9 structured sections)
-- [x] In-app PDF generation via expo-print with maroon headers, gold borders, serif fonts
-- [x] PDF sharing via expo-sharing
-- [x] Text sharing via native Share API
-- [x] Consultation history with search (by name, topic, type)
-- [x] Delete consultations
-- [x] Dashboard stats (total, completed, pending)
-- [x] Premium golden/maroon design (Gold #D4AF37, Maroon #800020)
-- [x] Bottom tab navigation (Dashboard, History, Settings)
-- [x] Processing screen with spinning animation and cycling status messages
+- [x] In-app PDF generation + sharing
+- [x] Consultation history with search
+- [x] Dashboard stats + tab navigation
+
+### v1.1 Features (2026-04-07)
+- [x] **Live in-app audio recording** (mic → Record tab → stop → Whisper transcription)
+- [x] **Microphone permissions** (iOS NSMicrophoneUsageDescription + Android RECORD_AUDIO)
+- [x] **Per-client history** (Clients tab, client profile with timeline view)
+- [x] **WhatsApp direct share** (deeplink with formatted report)
+- [x] **Email share** (mailto: deeplink with subject + body)
+- [x] **Edit consultation** (edit-consultation.tsx with PUT endpoint)
+- [x] **Save & Regenerate** (edit + regenerate report in one tap)
 
 ---
 
@@ -77,42 +87,20 @@ Convert every consultation into clean structured notes, clear issue diagnosis, k
 - **Theme:** Dark app shell (Deep Maroon/Black) + Light document mode (Ivory) for client report
 - **Colors:** Gold #D4AF37, Maroon #800020, Dark BG #12080A
 - **Typography:** Georgia/Serif for headings, system sans for body
-- **Icons:** lucide-react-native (thin stroke)
+- **Bottom Tabs (4):** Dashboard | Clients | History | Settings
 
 ---
 
 ## P0 Features (Done)
-- [x] Consultation creation and management
-- [x] Audio transcription (Whisper)
-- [x] Text transcript input
-- [x] GPT-4o report generation
-- [x] Report viewing (internal + client-facing)
-- [x] PDF export
-- [x] Consultation history
+- [x] All core + v1.1 features above
 
 ## P1 Features (Backlog)
-- [ ] Edit consultation details post-creation
-- [ ] Re-generate report for updated consultations
-- [ ] Prior consultation history per client
-- [ ] Client search/filter by type, priority, date range
-- [ ] WhatsApp direct share integration
-- [ ] Email report via SendGrid
-- [ ] Consultation notes (post-session update)
+- [ ] Hindi language report option
+- [ ] Calendar integration for follow-up reminders
+- [ ] Recurring client profiles (merge consultations under one profile)
+- [ ] Push notifications for follow-up reminders
 
 ## P2 Features (Future)
-- [ ] Multi-language report output (Hindi)
-- [ ] Recurring client profiles
-- [ ] Calendar integration (Google Calendar)
-- [ ] Analytics dashboard (consultation trends)
+- [ ] Analytics dashboard (consultation trends, client retention)
 - [ ] Custom prompt templates per consultation type
-
----
-
-## Environment Variables
-**Backend (.env):**
-- `MONGO_URL` – MongoDB connection string
-- `DB_NAME` – astro_consultation_db
-- `EMERGENT_LLM_KEY` – Universal LLM key for GPT-4o + Whisper
-
-**Frontend (.env):**
-- `EXPO_PUBLIC_BACKEND_URL` – Backend proxy URL
+- [ ] Batch PDF export for multiple consultations
