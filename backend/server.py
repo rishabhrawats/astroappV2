@@ -393,6 +393,48 @@ async def get_stats():
     pending = await db.consultations.count_documents({'status': {'$in': ['intake', 'transcribed', 'generating']}})
     return {"total": total, "completed": completed, "pending": pending}
 
+@api_router.put("/consultations/{consultation_id}", response_model=ConsultationResponse)
+async def update_consultation(consultation_id: str, data: ConsultationCreate):
+    try:
+        oid = ObjectId(consultation_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid consultation ID")
+    doc = await db.consultations.find_one({'_id': oid})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Consultation not found")
+    await db.consultations.update_one({'_id': oid}, {'$set': data.model_dump()})
+    updated = await db.consultations.find_one({'_id': oid})
+    return doc_to_response(updated)
+
+@api_router.get("/clients")
+async def get_clients():
+    pipeline = [
+        {"$group": {
+            "_id": "$client_name",
+            "total_consultations": {"$sum": 1},
+            "completed_consultations": {"$sum": {"$cond": [{"$eq": ["$status", "completed"]}, 1, 0]}},
+            "last_consultation_date": {"$max": "$consultation_date"},
+            "consultation_types": {"$addToSet": "$consultation_type"},
+        }},
+        {"$sort": {"last_consultation_date": -1}}
+    ]
+    result = await db.consultations.aggregate(pipeline).to_list(1000)
+    return [
+        {
+            "client_name": r["_id"],
+            "total_consultations": r["total_consultations"],
+            "completed_consultations": r["completed_consultations"],
+            "last_consultation_date": r.get("last_consultation_date", ""),
+            "consultation_types": list(r.get("consultation_types", [])),
+        }
+        for r in result if r["_id"]
+    ]
+
+@api_router.get("/clients/{client_name}/consultations", response_model=List[ConsultationResponse])
+async def get_client_consultations(client_name: str):
+    docs = await db.consultations.find({"client_name": client_name}).sort("created_at", -1).to_list(200)
+    return [doc_to_response(d) for d in docs]
+
 app.include_router(api_router)
 app.add_middleware(
     CORSMiddleware,

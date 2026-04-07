@@ -2,12 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   SafeAreaView, ActivityIndicator, Alert, Share,
-  Platform,
+  Platform, Linking,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { FileText, Download, Share2, BookOpen, Star, ChevronLeft } from 'lucide-react-native';
+import { FileText, Download, Share2, BookOpen, Star, Edit2, Mail, MessageCircle } from 'lucide-react-native';
 
 const C = {
   appBg: '#12080A', cardBg: '#1F0F13', sheetBg: '#2A141A',
@@ -235,6 +235,29 @@ export default function ReportScreen() {
     }
   };
 
+  const shareWhatsApp = async () => {
+    if (!consultation?.client_report) return;
+    const msg = encodeURIComponent(
+      `*Consultation Report – ${consultation.client_name}*\n*Date:* ${consultation.consultation_date}\n*Type:* ${consultation.consultation_type}\n\n${consultation.client_report?.slice(0, 1500)}...`
+    );
+    const url = `whatsapp://send?text=${msg}`;
+    const canOpen = await Linking.canOpenURL(url);
+    if (canOpen) {
+      await Linking.openURL(url);
+    } else {
+      Alert.alert('WhatsApp Not Found', 'WhatsApp is not installed. Use the Share button instead.');
+    }
+  };
+
+  const shareEmail = async () => {
+    if (!consultation?.client_report) return;
+    const subject = encodeURIComponent(`Consultation Report – ${consultation.client_name}`);
+    const body = encodeURIComponent(
+      `Dear ${consultation.client_name},\n\nPlease find below your consultation report from Astrologer Richa Pathak.\n\n${consultation.client_report}`
+    );
+    await Linking.openURL(`mailto:?subject=${subject}&body=${body}`);
+  };
+
   const shareText = async () => {
     if (!consultation?.client_report) return;
     try {
@@ -277,8 +300,21 @@ export default function ReportScreen() {
           </Text>
         </View>
         <View style={s.headerActions}>
+          <TouchableOpacity testID="whatsapp-share-btn" onPress={shareWhatsApp} style={s.iconBtn}>
+            <MessageCircle size={17} color="#25D366" strokeWidth={1.5} />
+          </TouchableOpacity>
+          <TouchableOpacity testID="email-share-btn" onPress={shareEmail} style={s.iconBtn}>
+            <Mail size={17} color={C.textSecondary} strokeWidth={1.5} />
+          </TouchableOpacity>
           <TouchableOpacity testID="share-text-btn" onPress={shareText} style={s.iconBtn}>
-            <Share2 size={18} color={C.gold} strokeWidth={1.5} />
+            <Share2 size={17} color={C.gold} strokeWidth={1.5} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="edit-consultation-btn"
+            onPress={() => router.push({ pathname: '/edit-consultation', params: { id } })}
+            style={s.iconBtn}
+          >
+            <Edit2 size={17} color={C.textSecondary} strokeWidth={1.5} />
           </TouchableOpacity>
           <TouchableOpacity
             testID="export-pdf-btn"

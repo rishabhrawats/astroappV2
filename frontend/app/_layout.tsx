@@ -41,6 +41,14 @@ export default function RootLayout() {
           name="report"
           options={{ title: 'Consultation Report', presentation: 'card' }}
         />
+        <Stack.Screen
+          name="edit-consultation"
+          options={{ title: 'Edit Consultation', presentation: 'card' }}
+        />
+        <Stack.Screen
+          name="client-profile"
+          options={{ title: 'Client Profile', presentation: 'card' }}
+        />
       </Stack>
     </View>
   );

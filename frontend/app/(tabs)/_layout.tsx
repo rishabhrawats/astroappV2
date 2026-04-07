@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { View, StyleSheet, Platform } from 'react-native';
-import { Home, Clock, Settings } from 'lucide-react-native';
+import { Home, Clock, Settings, Users } from 'lucide-react-native';
 
 const C = {
   appBg: '#12080A',
@@ -49,6 +49,13 @@ export default function TabsLayout() {
           title: 'Dashboard',
           headerShown: false,
           tabBarIcon: ({ color, size }) => <Home size={size} color={color} strokeWidth={1.5} />,
+        }}
+      />
+      <Tabs.Screen
+        name="clients"
+        options={{
+          title: 'Clients',
+          tabBarIcon: ({ color, size }) => <Users size={size} color={color} strokeWidth={1.5} />,
         }}
       />
       <Tabs.Screen
