@@ -1,0 +1,146 @@
+{
+  "theme": {
+    "archetype": "5 (Jewel & Luxury)",
+    "mode": "dark_app_with_light_document",
+    "description": "Premium, luxurious astrology brand. Dark mode app shell (Maroon/Black) to create a cinematic, mysterious, and high-end feel, paired with a 'reading mode' (Ivory/Parchment) for the Client Report to mimic a physical printed luxury document.",
+    "colors": {
+      "brand": {
+        "maroon_primary": "#800020",
+        "maroon_dark": "#4A0413",
+        "maroon_light": "#B3002D",
+        "gold_primary": "#D4AF37",
+        "gold_dark": "#C9A84C",
+        "gold_light": "#F3E5AB"
+      },
+      "backgrounds": {
+        "app_bg": "#12080A",
+        "card_bg": "#1F0F13",
+        "sheet_bg": "#2A141A",
+        "document_bg": "#FDFBF7"
+      },
+      "text": {
+        "primary_dark_mode": "#F8EBD8",
+        "secondary_dark_mode": "#C2B29D",
+        "primary_light_mode": "#1A1516",
+        "secondary_light_mode": "#4A3F41",
+        "accent": "#D4AF37"
+      },
+      "borders": {
+        "subtle": "rgba(212, 175, 55, 0.15)",
+        "strong": "rgba(212, 175, 55, 0.4)"
+      }
+    },
+    "typography": {
+      "strategy": "The 'Old Money Tech' variant. Classic Serif for Headings to evoke tradition, astrology, and luxury, paired with a crisp Sans-Serif for maximum readability in the body.",
+      "fonts": {
+        "headings": "Cormorant Garamond (or Playfair Display via expo-font)",
+        "body": "Manrope (or Lato/Inter via expo-font)"
+      },
+      "scales": {
+        "h1": { "fontSize": 32, "lineHeight": 40, "fontFamily": "headings", "fontWeight": "700", "letterSpacing": -0.5 },
+        "h2": { "fontSize": 24, "lineHeight": 32, "fontFamily": "headings", "fontWeight": "600" },
+        "h3": { "fontSize": 20, "lineHeight": 28, "fontFamily": "headings", "fontWeight": "600" },
+        "body_large": { "fontSize": 16, "lineHeight": 24, "fontFamily": "body", "fontWeight": "400" },
+        "body_regular": { "fontSize": 14, "lineHeight": 20, "fontFamily": "body", "fontWeight": "400" },
+        "caption": { "fontSize": 12, "lineHeight": 16, "fontFamily": "body", "fontWeight": "500", "textTransform": "uppercase", "letterSpacing": 1.2 }
+      }
+    },
+    "spacing": {
+      "xxs": 4,
+      "xs": 8,
+      "sm": 12,
+      "md": 16,
+      "lg": 24,
+      "xl": 32,
+      "xxl": 48
+    },
+    "radii": {
+      "sm": 8,
+      "md": 12,
+      "lg": 16,
+      "xl": 24,
+      "pill": 9999
+    },
+    "shadows": {
+      "card": {
+        "shadowColor": "#000",
+        "shadowOffset": { "width": 0, "height": 8 },
+        "shadowOpacity": 0.4,
+        "shadowRadius": 16,
+        "elevation": 8
+      },
+      "button": {
+        "shadowColor": "#D4AF37",
+        "shadowOffset": { "width": 0, "height": 4 },
+        "shadowOpacity": 0.2,
+        "shadowRadius": 8,
+        "elevation": 4
+      }
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "Solid Maroon Dark (#4A0413) or Gold (#D4AF37). If Maroon, text must be Gold. If Gold, text must be Maroon Dark. borderRadius: 12, paddingVertical: 16.",
+      "secondary": "Outline button with 1px border of subtle gold. Transparent background. Text is primary_dark_mode.",
+      "action_fab": "Large circular button (64x64), prominent gold gradient or solid gold, floating at bottom right or centered in tab bar."
+    },
+    "cards": {
+      "dashboard_card": "Background card_bg (#1F0F13), borderRadius: 16, border of subtle gold. Padding: 16. Used for consultation summaries.",
+      "document_canvas": "Used ONLY in the Report View for Client tab. Background document_bg (#FDFBF7), zero border radius if full screen, text uses primary_light_mode. Simulates paper."
+    },
+    "inputs": {
+      "text_input": "Background sheet_bg (#2A141A), border 1px subtle gold. Height: 56, borderRadius: 12. Placeholder text uses secondary_dark_mode. Focus state increases border width and color to strong gold.",
+      "multiline_input": "Same as text_input but minHeight: 120, textAlignVertical: 'top', paddingTop: 16."
+    },
+    "navigation": {
+      "bottom_tab_bar": "Background app_bg (#12080A), top border 1px subtle gold. Active icon: Gold. Inactive icon: secondary_dark_mode.",
+      "header": "Background app_bg. Title centered in Cormorant Garamond (h2). No elevation shadow, just a subtle gold bottom border."
+    }
+  },
+  "screens": {
+    "dashboard": {
+      "layout": "ScrollView with top greeting (e.g., 'Welcome, Astrologer Richa'). Quick stats row (horizontal ScrollView or Grid). Recent Consultations list (vertical mapping of cards).",
+      "key_elements": "Prominent 'New Consultation' CTA at the top or as a FAB."
+    },
+    "new_consultation": {
+      "layout": "Form inside a KeyboardAvoidingView/ScrollView. Fields: Client Name, DOB, Topic, Type, Priority.",
+      "key_elements": "Date picker for DOB. Clean segmented controls or chips for Consultation Type (e.g., Vedic, Tarot, Numerology)."
+    },
+    "transcript_input": {
+      "layout": "Two massive tabs/segments at the top: 'Upload Audio' vs 'Paste Transcript'.",
+      "key_elements": "Audio upload shows a large dashed drop-zone/button with mic icon. Paste shows a large multiline text input."
+    },
+    "ai_processing": {
+      "layout": "Centered layout with luxurious astrology Lottie animation or pulsing gold geometric shapes. Mystical text cycling (e.g., 'Analyzing cosmic alignments...', 'Structuring insights...')."
+    },
+    "report_view": {
+      "layout": "Sticky Header with Tabs: 'Internal Canvas' (dark mode, raw notes/prompts) | 'Client Report' (light mode, ivory paper feel, serif fonts, structured headers).",
+      "key_elements": "Export PDF floating button on the Client Report tab."
+    },
+    "pdf_export": {
+      "layout": "Modal or screen showing a mini preview of the PDF (using HTML to render the layout with gold borders, maroon headers, and serif fonts). Button to 'Download / Share'."
+    }
+  },
+  "assets": {
+    "images": {
+      "hero_astrology_bg": {
+        "url": "https://images.unsplash.com/photo-1647104568641-bd427704384c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTF8MHwxfHNlYXJjaHwzfHxnb2xkJTIwYXN0cm9sb2d5JTIwem9kaWFjJTIwZGFyayUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzc1NTYxODQ3fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Gold astrology zodiac dark background. Use for onboarding hero or subtle top background header image with 0.15 opacity overlay."
+      },
+      "astrologer_richa_avatar": {
+        "url": "https://images.unsplash.com/photo-1770235622094-a6484f7698ed?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjB3b21hbiUyMHBvcnRyYWl0JTIwbWFyb29ufGVufDB8fHx8MTc3NTU2MTg0N3ww&ixlib=rb-4.1.0&q=85",
+        "description": "Professional woman in maroon suit. Use as the profile avatar for Richa Pathak in the top corner of the dashboard."
+      }
+    }
+  },
+  "instructions_to_main_agent": {
+    "framework": "React Native Expo SDK 54",
+    "styling": "DO NOT USE Tailwind CSS or web-based CSS (no className). You MUST use React Native StyleSheet.create() or styled-components. All values must be React Native valid (e.g., camelCase properties, numbers for padding).",
+    "testing": "All interactive elements, buttons, inputs, and major views MUST include a `testID` property (e.g., testID='new-consultation-btn').",
+    "fonts": "Use expo-font to load 'CormorantGaramond-Bold' (or similar serif) and 'Manrope-Regular'. If not downloading external fonts, map 'headings' to Platform.select({ios: 'Georgia', android: 'serif'}) to maintain the luxury feel until custom fonts are loaded.",
+    "pdf_generation": "Use `expo-print` and `expo-sharing`. You will need to construct an HTML string styled with CSS (maroon headers, gold borders, serif fonts) to pass into `printToFileAsync`. The HTML must reflect the premium Archetype 5 aesthetics.",
+    "icons": "Use `lucide-react-native`. Choose icons with a delicate, thin stroke (strokeWidth={1.5}) to match the luxury aesthetic.",
+    "navigation": "Use `@react-navigation/native` with `@react-navigation/bottom-tabs` and `@react-navigation/native-stack`.",
+    "colors_usage": "Strictly stick to the Maroon and Gold palette. Never use pure #000000; use the app_bg (#12080A) for absolute backgrounds. Use gold sparingly for interactive elements to maintain its high-value perception."
+  }
+}
