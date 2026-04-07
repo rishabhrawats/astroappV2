@@ -1,0 +1,55 @@
+{
+  "summary": "Full backend + frontend testing of Astrologer Richa Pathak Consultation Engine. Found and fixed a critical bug where GPT-4o returns internal_canvas and client_report as nested dicts causing Pydantic validation errors (500) and raw JSON display in reports. All 9 backend tests pass. Complete UI flow tested and working after fix.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/consultations/{id}/generate-report",
+        "issue": "GPT-4o returns internal_canvas/client_report as nested dicts, not strings. Pydantic ConsultationResponse validation fails with 500. FIXED: Added dict_to_text() conversion in generate_report and doc_to_response.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Report (client_report tab)",
+        "issues": ["Cover header shows as raw 'Cover Header: ...' prefix text rather than visually formatted section - rendering is basic key:value text from dict_to_text conversion. Functional but not premium-looking for the report body."]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "Processing screen animation",
+        "issue": "useNativeDriver warning: 'RCTAnimation module is missing' - non-breaking, falls back to JS animation. Not user-impacting on web preview."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_consultations.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "IMPORTANT: The AI system prompt asks GPT-4o to return JSON with 'internal_canvas' and 'client_report' keys but GPT-4o returns them as nested JSON objects (dicts), not plain text strings. The current fix (dict_to_text) produces basic 'Key: value' formatted text. Main agent should consider either: (a) updating SYSTEM_PROMPT to explicitly say these fields must be plain text with newlines, or (b) improve dict_to_text to produce better formatted output with proper section headers using markdown-style formatting.",
+    "The report cover section shows 'Cover Header: Astrologer Richa Pathak | ...' as raw text. Ideally the AI should return prose text, not structured dict keys.",
+    "Search bar on History screen is visible and functional (placeholder 'Search by client name, topic...')"
+  ],
+  "critical_code_review_comments": [
+    "BUG FIXED: server.py generate_report - AI returns nested dicts for internal_canvas/client_report fields, not plain text strings as expected by Pydantic model.",
+    "doc_to_response was passing raw MongoDB dict values to ConsultationResponse without type coercion - fixed.",
+    "Existing corrupted records in MongoDB (with dict values) were causing GET /api/consultations to return 500 - fixed by safeguard in doc_to_response."
+  ],
+  "updated_files": [
+    "/app/backend/server.py"
+  ],
+  "success_rate": {
+    "backend": "100% (9/9 tests pass)",
+    "frontend": "95% - Dashboard, New Consultation, Transcript Input, Processing, Report, History, Settings all working"
+  },
+  "seed_data_creation": "Created test consultations: TEST_Priya Sharma, TEST_Anita Patel, TEST_Deepak Verma, TEST_Sunita Devi, TEST_Kavya Singh (with generated reports)",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Critical bug fixed: GPT-4o returns nested dicts for report fields. Fix applied in server.py via dict_to_text() helper. Report content now renders as 'Key: value' text format. Consider improving SYSTEM_PROMPT to make AI return plain text strings instead of nested objects for better report formatting.",
+  "rca_of_issue": "Root Cause: The SYSTEM_PROMPT instructs GPT-4o to 'Return ONLY valid JSON' with keys 'internal_canvas' and 'client_report'. GPT-4o interprets this as returning structured JSON objects (dicts) for these fields, not plain text strings. The Pydantic ConsultationResponse model has internal_canvas: Optional[str] which fails validation when a dict is passed. Fix: Added dict_to_text() utility that recursively converts dict/list to formatted text strings, applied both in generate_report (new reports) and doc_to_response (existing MongoDB records). To fully resolve elegantly, the SYSTEM_PROMPT should specify these fields must be formatted plain text with newlines, not nested JSON objects."
+}
