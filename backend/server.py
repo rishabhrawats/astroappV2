@@ -215,7 +215,7 @@ async def _transcribe(audio_path: str, original_ext: str) -> str:
     """Transcribe audio via OpenAI Whisper through Emergent proxy."""
     stt = OpenAISpeechToText(api_key=EMERGENT_LLM_KEY)
     response = await stt.transcribe(
-        file=audio_path,
+        file=Path(audio_path),
         model=WHISPER_MODEL,
         response_format="text",
     )

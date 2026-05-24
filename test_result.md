@@ -30,11 +30,11 @@ backend:
 
   - task: "Whisper audio transcription via Emergent OpenAISpeechToText"
     implemented: true
-    working: false
+    working: true
     file: "/app/backend/server.py"
-    stuck_count: 1
+    stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         -working: "NA"
         -agent: "main"
@@ -61,6 +61,26 @@ backend:
               • Pass a tuple:      file=(Path(audio_path).name, open(audio_path,'rb'), 'audio/mpeg')
             Endpoint never reaches Whisper; status stays as it was; no transcript
             is saved. This blocks the audio-upload flow entirely.
+        -working: true
+        -agent: "testing"
+        -comment: |
+            PASS — Bug fix verified. `stt.transcribe(file=Path(audio_path), ...)`
+            now wraps the temp path in `pathlib.Path` (PathLike) instead of a str.
+            Re-test flow (2026 run):
+              1. POST /api/consultations → 200 (created cid 6a131e7042d2a73e1aa3715c
+                 for "Anjali Sharma", priority=high, mode=audio)
+              2. POST /api/consultations/{id}/transcribe with 63KB gTTS-generated
+                 MP3 ("Hello, this is Anjali Sharma. I would like to discuss my
+                 career prospects and marriage timing with you today.") as
+                 multipart `audio` → HTTP 200
+                   • status = "transcribed"
+                   • transcript_len = 109
+                   • transcript = "Hello, this is Anjali Sharma. I would like
+                     to discuss my career prospects and marriage timing with
+                     you today." (exact round-trip via Whisper)
+              3. DELETE /api/consultations/{id} → 200
+            Backend log: "POST /api/consultations/.../transcribe HTTP/1.1" 200 OK
+            (no 500, no litellm error). Audio-upload flow fully unblocked.
 
   - task: "Consultation CRUD + save-transcript + clients + stats"
     implemented: true
@@ -130,8 +150,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Whisper audio transcription via Emergent OpenAISpeechToText"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -202,3 +221,21 @@ agent_communication:
         No other failures. CRUD, list-stringify, save-transcript, report
         generation (Gemini), clients aggregation, and Gamma full pipeline
         all green.
+
+    -agent: "testing"
+    -message: |
+        Targeted re-test of POST /api/consultations/{id}/transcribe after bug
+        fix (file=Path(audio_path)). PASS.
+
+        Flow executed against
+        https://astro-notes-engine.preview.emergentagent.com/api:
+          1. POST /api/consultations → 200 (cid 6a131e7042d2a73e1aa3715c)
+          2. POST /api/consultations/{id}/transcribe with 63KB gTTS MP3 → 200
+               status="transcribed", transcript_len=109,
+               transcript="Hello, this is Anjali Sharma. I would like to
+               discuss my career prospects and marriage timing with you today."
+          3. DELETE /api/consultations/{id} → 200
+
+        Backend log confirms HTTP 200 (no litellm/OpenAI error). Whisper
+        transcription via Emergent OpenAISpeechToText is now fully working.
+        No other endpoints retested (per scope).
