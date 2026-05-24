@@ -118,6 +118,9 @@ frontend:
         -working: "NA"
         -agent: "main"
         -comment: "Rewrote with platform-specific paths. Web uses MediaRecorder API, native uses expo-audio."
+        -working: "NA"
+        -agent: "testing"
+        -comment: "Per scope (no real microphone), only verified that Record tab renders, start-recording-btn is visible/tappable, and tab switcher works (Record ↔ Upload ↔ Transcript). Actual recording not exercised."
 
   - task: "Responsive desktop layout (960px centered)"
     implemented: true
@@ -130,6 +133,9 @@ frontend:
         -working: true
         -agent: "main"
         -comment: "Verified via screenshot at 1920x800 — dashboard renders correctly centered."
+        -working: true
+        -agent: "testing"
+        -comment: "Re-verified at 1920x800 (centered column, dark gutters) AND 390x844 (full-width). Dashboard, new-consultation form, transcript-input, report screen, and edit-consultation all render correctly on both viewports. No overflow / scrollbar issues."
 
   - task: "Report screen JSX fix"
     implemented: true
@@ -142,6 +148,31 @@ frontend:
         -working: true
         -agent: "main"
         -comment: "Fixed missing </View>. Web bundling now succeeds."
+
+  - task: "End-to-end consultation flow (text transcript → report)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/transcript-input.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: |
+            Full UI e2e PASS on web at http://localhost:3000.
+            Flow exercised (desktop 1920x800):
+              1. Dashboard renders (Total/Completed/Pending stats, gold "+ New Consultation", Recent list, bottom tab bar).
+              2. + New Consultation → form filled (UI Test Client, 1990-05-15, Career growth and timing, Vedic Astrology, Medium, Phone Call) → Continue.
+              3. transcript-input loaded with id param. Verified tab switcher (Record/Upload/Transcript) all switch cleanly; Record button visible.
+              4. Pasted 311-char transcript on Transcript tab → Generate Report → processing → auto-advanced to /report in ~10s.
+              5. Report screen: gold cover + client name + structured Client Report sections (INTRODUCTION / CLIENT CONCERN OVERVIEW / KEY INSIGHTS / DETAILED GUIDANCE / REMEDIES). 
+                 Internal Canvas tab renders meta table (Client/Date/Type/Priority/Mode/Status) + 15 structured sections (CLIENT INFORMATION, CONSULTATION DATE AND MODE, CONSULTATION CATEGORY, PRIMARY CONCERN, SECONDARY CONCERNS, EMOTIONAL CONTEXT, SUMMARY OF KEY FINDINGS, MAIN ASTROLOGICAL/ADVISORY INTERPRETATION, ...).
+                 PDF button, Generate Gamma Presentation button, WhatsApp / Email / Share / Edit icons all visible (not triggered, per scope).
+              6. Edit icon → /edit-consultation pre-filled with UI Test Client, DOB, Consultation Date, Vedic Astrology selected, Topic, Priority=Medium, Mode=Phone Call. Browser back returns to report screen.
+              7. /clients aggregates clients (UI Test Client present), /history lists consultations, /settings renders.
+              8. Mobile 390x844: dashboard + new-consultation form render full-width without overflow.
+            Console: only RN-web deprecation warnings (shadow* / pointerEvents / useNativeDriver). No page errors. No backend 500s observed in flow (backend report generation completed end-to-end via Gemini).
 
 metadata:
   created_by: "main_agent"
