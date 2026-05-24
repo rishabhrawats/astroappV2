@@ -7,14 +7,14 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { FileText, Download, Share2, BookOpen, Star, Edit2, Mail, MessageCircle } from 'lucide-react-native';
+import { FileText, Download, Share2, BookOpen, Star, Edit2, Mail, MessageCircle, Monitor, ExternalLink, AlertCircle } from 'lucide-react-native';
 
 const C = {
   appBg: '#12080A', cardBg: '#1F0F13', sheetBg: '#2A141A',
   maroon: '#800020', maroonDark: '#4A0413', maroonLight: '#B3002D',
   gold: '#D4AF37', goldLight: '#F3E5AB',
   textPrimary: '#F8EBD8', textSecondary: '#C2B29D',
-  borderSubtle: 'rgba(212, 175, 55, 0.15)', borderStrong: 'rgba(212, 175, 55, 0.4)',
+  borderSubtle: 'rgba(212, 175, 55, 0.15)', borderStrong: 'rgba(212, 175, 55, 0.4)', borderStrong: 'rgba(212, 175, 55, 0.4)',
   // Light/document mode
   docBg: '#FDFBF7', docText: '#1A1516', docTextSec: '#4A3F41',
 };
@@ -203,15 +203,45 @@ export default function ReportScreen() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'canvas' | 'report'>('report');
   const [exporting, setExporting] = useState(false);
+  const [generatingPresentation, setGeneratingPresentation] = useState(false);
+  const [presentationUrl, setPresentationUrl] = useState<string | null>(null);
+  const [exportUrl, setExportUrl] = useState<string | null>(null);
+  const [presentationError, setPresentationError] = useState('');
 
   useEffect(() => {
     if (!id) return;
     fetch(`${API}/api/consultations/${id}`)
       .then(r => r.json())
-      .then(data => setConsultation(data))
+      .then(data => {
+        setConsultation(data);
+        // Restore any previously generated presentation
+        if (data.presentation_url) setPresentationUrl(data.presentation_url);
+        if (data.presentation_export_url) setExportUrl(data.presentation_export_url);
+      })
       .catch(e => Alert.alert('Error', 'Failed to load report'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  const generatePresentation = async () => {
+    if (!consultation) return;
+    setPresentationError('');
+    setGeneratingPresentation(true);
+    try {
+      const res = await fetch(`${API}/api/consultations/${id}/generate-presentation`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      setPresentationUrl(data.gammaUrl);
+      setExportUrl(data.exportUrl);
+      // Auto-open in browser
+      if (data.gammaUrl) await Linking.openURL(data.gammaUrl);
+    } catch (e: any) {
+      setPresentationError(e.message || 'Presentation generation failed');
+    } finally {
+      setGeneratingPresentation(false);
+    }
+  };
 
   const exportPdf = async () => {
     if (!consultation) return;
@@ -332,6 +362,58 @@ export default function ReportScreen() {
             )}
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* Gamma Presentation Card */}
+      <View style={[s.gammaCard, activeTab === 'report' && s.gammaCardLight]}>
+        {presentationUrl ? (
+          <View style={s.gammaReady} testID="presentation-ready">
+            <View style={s.gammaReadyLeft}>
+              <Monitor size={18} color={C.gold} strokeWidth={1.5} />
+              <View>
+                <Text style={s.gammaReadyTitle}>Presentation Ready</Text>
+                <Text style={s.gammaReadySub}>Gamma AI · 10 slides</Text>
+              </View>
+            </View>
+            <View style={s.gammaReadyActions}>
+              <TouchableOpacity testID="open-gamma-btn" style={s.gammaOpenBtn} onPress={() => Linking.openURL(presentationUrl!)} activeOpacity={0.85}>
+                <ExternalLink size={13} color={C.maroonDark} strokeWidth={2} />
+                <Text style={s.gammaOpenBtnText}>Open</Text>
+              </TouchableOpacity>
+              {exportUrl ? (
+                <TouchableOpacity testID="download-pptx-btn" style={s.gammaPptxBtn} onPress={() => Linking.openURL(exportUrl!)} activeOpacity={0.85}>
+                  <Download size={13} color={C.gold} strokeWidth={2} />
+                  <Text style={s.gammaPptxBtnText}>PPTX</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity testID="regenerate-presentation-btn" style={s.gammaRegenBtn} onPress={generatePresentation} disabled={generatingPresentation}>
+                <Text style={s.gammaRegenText}>↻</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : generatingPresentation ? (
+          <View style={s.gammaGenerating} testID="presentation-generating">
+            <ActivityIndicator color={C.gold} size="small" />
+            <View style={s.gammaGenText}>
+              <Text style={s.gammaGenTitle}>Building Presentation...</Text>
+              <Text style={s.gammaGenSub}>Gamma AI · 10 slides · 60–90 seconds</Text>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity testID="generate-presentation-btn" style={s.gammaGenerateBtn} onPress={generatePresentation} activeOpacity={0.85}>
+            <Monitor size={16} color={C.maroonDark} strokeWidth={2} />
+            <View>
+              <Text style={s.gammaGenerateBtnText}>Generate Gamma Presentation</Text>
+              <Text style={s.gammaGenerateBtnSub}>10 slides · Auto-designed · PPTX export</Text>
+            </View>
+          </TouchableOpacity>
+        )}
+        {!!presentationError && (
+          <View style={s.gammaError} testID="presentation-error">
+            <AlertCircle size={14} color="#FF6B6B" strokeWidth={1.5} />
+            <Text style={s.gammaErrorText} numberOfLines={2}>{presentationError}</Text>
+          </View>
+        )}
       </View>
 
       {/* Tab Switcher */}
@@ -521,4 +603,27 @@ const s = StyleSheet.create({
   transcriptText: { fontSize: 12, color: C.textSecondary, lineHeight: 18 },
   errorState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   errorText: { fontSize: 16, color: C.textSecondary, fontFamily: 'Georgia' },
+  // Gamma Presentation Card
+  gammaCard: { flexDirection: 'column', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: C.sheetBg, borderBottomWidth: 1, borderBottomColor: C.borderSubtle },
+  gammaCardLight: { backgroundColor: '#FFF8EC', borderBottomColor: 'rgba(212,175,55,0.25)' },
+  gammaGenerateBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.gold, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  gammaGenerateBtnText: { fontSize: 13, fontWeight: '700', color: C.maroonDark },
+  gammaGenerateBtnSub: { fontSize: 10, color: C.maroonDark, opacity: 0.7, marginTop: 1 },
+  gammaGenerating: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  gammaGenText: { flex: 1 },
+  gammaGenTitle: { fontSize: 13, color: C.gold, fontWeight: '600' },
+  gammaGenSub: { fontSize: 11, color: C.textSecondary, marginTop: 1 },
+  gammaReady: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  gammaReadyLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  gammaReadyTitle: { fontSize: 13, color: C.textPrimary, fontWeight: '600' },
+  gammaReadySub: { fontSize: 11, color: C.textSecondary, marginTop: 1 },
+  gammaReadyActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  gammaOpenBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.gold, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  gammaOpenBtnText: { fontSize: 11, fontWeight: '700', color: C.maroonDark },
+  gammaPptxBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.sheetBg, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: C.borderStrong },
+  gammaPptxBtnText: { fontSize: 11, fontWeight: '700', color: C.gold },
+  gammaRegenBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.sheetBg, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.borderSubtle },
+  gammaRegenText: { fontSize: 16, color: C.textSecondary },
+  gammaError: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, backgroundColor: '#2A0A0A', borderRadius: 8, padding: 8 },
+  gammaErrorText: { flex: 1, fontSize: 11, color: '#FF6B6B', lineHeight: 16 },
 });
