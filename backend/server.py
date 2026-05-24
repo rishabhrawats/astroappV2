@@ -9,13 +9,14 @@ import json
 import asyncio
 import tempfile
 import httpx
+import uuid
 from pathlib import Path
 from pydantic import BaseModel, BeforeValidator
 from typing import List, Optional, Annotated
 from bson import ObjectId
 from datetime import datetime, timezone
-from google import genai
-from google.genai import types as genai_types
+from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergentintegrations.llm.openai.speech_to_text import OpenAISpeechToText
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -29,14 +30,9 @@ api_router = APIRouter(prefix="/api")
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# ─── Gemini Client (initialised once) ────────────────────────────────────────
-_gemini: genai.Client = None
-
-def get_gemini() -> genai.Client:
-    global _gemini
-    if _gemini is None:
-        _gemini = genai.Client(api_key=os.environ['GEMINI_API_KEY'])
-    return _gemini
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
+GEMINI_TEXT_MODEL = "gemini-2.5-flash"
+WHISPER_MODEL = "whisper-1"
 
 # ─── PyObjectId ──────────────────────────────────────────────────────────────
 def _validate_oid(v):
@@ -204,7 +200,7 @@ TRANSCRIPT:
 
 Return ONLY valid JSON with keys "internal_canvas" and "client_report". No extra text."""
 
-# ─── Gemini helpers ───────────────────────────────────────────────────────────
+# ─── Audio MIME / extension map ───────────────────────────────────────────────
 EXT_TO_MIME = {
     '.mp3': 'audio/mpeg', '.mp4': 'audio/mp4', '.m4a': 'audio/m4a',
     '.wav': 'audio/wav', '.webm': 'audio/webm', '.aac': 'audio/aac',
@@ -212,55 +208,44 @@ EXT_TO_MIME = {
     '.mpga': 'audio/mpeg', '.mpeg': 'audio/mpeg',
 }
 
-async def _transcribe(audio_path: str, mime_type: str) -> str:
-    """Upload audio to Gemini Files API and transcribe."""
-    g = get_gemini()
-    def _do():
-        file_ref = g.files.upload(
-            file=audio_path,
-            config=genai_types.UploadFileConfig(
-                mime_type=mime_type,
-                display_name="consultation_audio",
-            )
-        )
-        try:
-            resp = g.models.generate_content(
-                model="gemini-2.0-flash",
-                contents=[
-                    genai_types.Part.from_uri(
-                        file_uri=file_ref.uri,
-                        mime_type=file_ref.mime_type,
-                    ),
-                    "Transcribe this audio recording verbatim. Output only the spoken words exactly as heard, with no additional commentary or formatting.",
-                ]
-            )
-            return resp.text or ""
-        finally:
-            try:
-                g.files.delete(name=file_ref.name)
-            except Exception:
-                pass
-    return await asyncio.to_thread(_do)
+# Whisper-supported file extensions (must be one of these)
+WHISPER_EXTS = {'mp3', 'mp4', 'mpeg', 'mpga', 'm4a', 'wav', 'webm'}
+
+async def _transcribe(audio_path: str, original_ext: str) -> str:
+    """Transcribe audio via OpenAI Whisper through Emergent proxy."""
+    stt = OpenAISpeechToText(api_key=EMERGENT_LLM_KEY)
+    response = await stt.transcribe(
+        file=audio_path,
+        model=WHISPER_MODEL,
+        response_format="text",
+    )
+    # Response from litellm transcription can be a TranscriptionResponse object or str
+    if isinstance(response, str):
+        return response
+    if hasattr(response, 'text'):
+        return response.text or ""
+    return str(response)
 
 async def _generate_report(user_prompt: str) -> str:
-    """Generate consultation report using Gemini."""
-    g = get_gemini()
-    def _do():
-        resp = g.models.generate_content(
-            model="gemini-2.0-flash",
-            contents=user_prompt,
-            config=genai_types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                temperature=0.3,
-            )
-        )
-        return resp.text or ""
-    return await asyncio.to_thread(_do)
+    """Generate consultation report using Gemini via Emergent proxy."""
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"report-{uuid.uuid4().hex[:12]}",
+        system_message=SYSTEM_PROMPT,
+    ).with_model("gemini", GEMINI_TEXT_MODEL)
+    response = await chat.send_message(UserMessage(text=user_prompt))
+    if isinstance(response, str):
+        return response
+    # Fallback if response is a ModelResponse
+    try:
+        return response.choices[0].message.content or ""
+    except Exception:
+        return str(response)
 
 # ─── API Routes ───────────────────────────────────────────────────────────────
 @api_router.get("/")
 async def root():
-    return {"message": "Astrologer Richa Pathak – Consultation Engine API v1.0", "ai": "Gemini 2.0 Flash"}
+    return {"message": "Astrologer Richa Pathak – Consultation Engine API v1.0", "ai": f"Gemini ({GEMINI_TEXT_MODEL}) + Whisper via Emergent"}
 
 @api_router.post("/consultations", response_model=ConsultationResponse)
 async def create_consultation(data: ConsultationCreate):
@@ -327,15 +312,27 @@ async def transcribe_audio(cid: str, audio: UploadFile = File(...)):
         raise HTTPException(404, "Not found")
 
     content = await audio.read()
-    suffix = Path(audio.filename or 'audio.mp3').suffix.lower() or '.mp3'
-    mime_type = EXT_TO_MIME.get(suffix, 'audio/mpeg')
+    raw_suffix = Path(audio.filename or 'audio.mp3').suffix.lower() or '.mp3'
+    raw_ext = raw_suffix.lstrip('.')
+    # Whisper-1 only supports: mp3, mp4, mpeg, mpga, m4a, wav, webm
+    # Map unsupported extensions to a compatible default.
+    if raw_ext in WHISPER_EXTS:
+        suffix = raw_suffix
+    elif raw_ext in ('aac', '3gp'):
+        suffix = '.mp4'  # AAC/3GP are mp4 container variants
+    elif raw_ext == 'ogg':
+        suffix = '.webm'  # ogg vorbis ≈ webm
+    elif raw_ext == 'flac':
+        suffix = '.wav'
+    else:
+        suffix = '.mp3'
 
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
             tmp.write(content)
             tmp_path = tmp.name
-        transcript = await _transcribe(tmp_path, mime_type)
+        transcript = await _transcribe(tmp_path, suffix.lstrip('.'))
         await db.consultations.update_one(
             {'_id': oid},
             {'$set': {'transcript': transcript, 'status': 'transcribed'}}

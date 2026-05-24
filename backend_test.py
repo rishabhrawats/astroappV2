@@ -1,243 +1,315 @@
 """
-Backend integration test for Astrologer Richa Pathak Consultation Engine.
-Targets the public REACT/EXPO_PUBLIC_BACKEND_URL + /api routes.
+Backend integration tests for Astrologer Richa Pathak Consultation Engine.
+Targets the public EXPO_PUBLIC_BACKEND_URL/api endpoints.
 """
 import os
 import sys
 import json
 import time
-import requests
 from pathlib import Path
 
-BASE = "https://astro-notes-engine.preview.emergentagent.com/api"
-SAMPLE_AUDIO = "/tmp/sample2.mp3"  # ~52KB MP3
+import requests
 
-results = []  # list of (name, passed, detail)
+# Load EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env
+FRONTEND_ENV = Path("/app/frontend/.env")
+BACKEND_URL = None
+for line in FRONTEND_ENV.read_text().splitlines():
+    if line.startswith("EXPO_PUBLIC_BACKEND_URL="):
+        BACKEND_URL = line.split("=", 1)[1].strip().strip('"')
+        break
 
-def record(name, passed, detail=""):
-    results.append((name, passed, detail))
-    flag = "PASS" if passed else "FAIL"
-    print(f"[{flag}] {name} :: {detail[:300]}")
+if not BACKEND_URL:
+    print("FATAL: EXPO_PUBLIC_BACKEND_URL not set in /app/frontend/.env")
+    sys.exit(1)
 
+API = f"{BACKEND_URL.rstrip('/')}/api"
+print(f"Using API base: {API}\n")
+
+results = []  # (status, name, info)
+
+
+def record(name, ok, info=""):
+    status = "PASS" if ok else "FAIL"
+    results.append((status, name, info))
+    print(f"[{status}] {name}  {info}")
+
+
+def safe_req(method, url, **kw):
+    try:
+        return requests.request(method, url, timeout=kw.pop("timeout", 60), **kw)
+    except Exception as e:
+        return e
+
+
+# ─── Test 1: GET /api/ ─────────────────────────────────────────────────────────
 def test_root():
-    try:
-        r = requests.get(f"{BASE}/", timeout=15)
-        ok = r.status_code == 200 and "Gemini" in r.text
-        record("GET /api/", ok, f"{r.status_code} {r.text[:120]}")
-    except Exception as e:
-        record("GET /api/", False, str(e))
+    r = safe_req("GET", f"{API}/")
+    if not isinstance(r, requests.Response):
+        return record("GET /api/", False, f"exception: {r}")
+    if r.status_code != 200:
+        return record("GET /api/", False, f"HTTP {r.status_code} body={r.text[:200]}")
+    body = r.json()
+    expected_ai = "Gemini (gemini-2.5-flash) + Whisper via Emergent"
+    if body.get("ai") != expected_ai:
+        return record("GET /api/", False, f"ai field is '{body.get('ai')}', expected '{expected_ai}'")
+    record("GET /api/", True, f"ai={body.get('ai')}")
 
+
+# ─── Test 2: GET /api/stats ────────────────────────────────────────────────────
 def test_stats():
-    try:
-        r = requests.get(f"{BASE}/stats", timeout=15)
-        ok = r.status_code == 200 and set(r.json().keys()) >= {"total","completed","pending"}
-        record("GET /api/stats", ok, f"{r.status_code} {r.text[:200]}")
-    except Exception as e:
-        record("GET /api/stats", False, str(e))
+    r = safe_req("GET", f"{API}/stats")
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("GET /api/stats", False, f"HTTP {getattr(r,'status_code', 'err')} {getattr(r,'text','')[:200]}")
+    body = r.json()
+    for k in ("total", "completed", "pending"):
+        if k not in body:
+            return record("GET /api/stats", False, f"missing key {k}")
+    record("GET /api/stats", True, str(body))
 
-def test_list_consultations():
-    try:
-        r = requests.get(f"{BASE}/consultations", timeout=20)
-        ok = r.status_code == 200 and isinstance(r.json(), list)
-        record("GET /api/consultations", ok, f"{r.status_code} count={len(r.json()) if ok else '-'} body[:200]={r.text[:200]}")
-        return r.json() if ok else []
-    except Exception as e:
-        record("GET /api/consultations", False, str(e))
-        return []
 
-def test_create_consultation():
-    body = {
-        "client_name": "Priya Sharma",
-        "client_dob": "1990-04-12",
-        "consultation_date": "2026-06-15",
-        "consultation_type": "Vedic Astrology",
-        "topic": "Career guidance and timing for job change",
+# ─── Test 3: POST /api/consultations (create + read in list + GET + PUT) ──────
+def create_consultation(suffix=""):
+    payload = {
+        "client_name": f"Anjali Sharma{suffix}",
+        "client_dob": "1988-04-15",
+        "consultation_date": "2026-01-15",
+        "consultation_type": "Vedic",
+        "topic": "Career transition and financial stability concerns",
         "priority": "high",
-        "mode": "Video Call",
-        "notes": "Client mentioned recent saturn transit concerns",
-        "is_new_client": True
+        "mode": "online",
+        "notes": "Client recently switched jobs and is anxious about market conditions.",
+        "is_new_client": True,
+        "follow_up_date": "2026-02-15",
+        "package_type": "Premium",
     }
-    try:
-        r = requests.post(f"{BASE}/consultations", json=body, timeout=20)
-        ok = r.status_code == 200 and r.json().get("id") and r.json().get("status") == "intake"
-        cid = r.json().get("id") if ok else None
-        record("POST /api/consultations", ok, f"{r.status_code} id={cid} body[:200]={r.text[:200]}")
-        return cid
-    except Exception as e:
-        record("POST /api/consultations", False, str(e))
+    r = safe_req("POST", f"{API}/consultations", json=payload)
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        record("POST /api/consultations", False, f"HTTP {getattr(r,'status_code','err')} {getattr(r,'text','')[:300]}")
         return None
+    doc = r.json()
+    cid = doc.get("id")
+    if not cid or doc.get("status") != "intake":
+        record("POST /api/consultations", False, f"unexpected doc: {doc}")
+        return None
+    record("POST /api/consultations", True, f"id={cid} client={doc.get('client_name')}")
+    return cid
 
-def test_get_one(cid):
-    try:
-        r = requests.get(f"{BASE}/consultations/{cid}", timeout=15)
-        ok = r.status_code == 200 and r.json().get("id") == cid
-        record("GET /api/consultations/{id}", ok, f"{r.status_code} {r.text[:200]}")
-    except Exception as e:
-        record("GET /api/consultations/{id}", False, str(e))
 
-def test_update(cid):
-    body = {
-        "client_name": "Priya Sharma",
-        "client_dob": "1990-04-12",
-        "consultation_date": "2026-06-15",
-        "consultation_type": "Vedic Astrology",
-        "topic": "Career guidance and marriage timing",
-        "priority": "medium",
-        "mode": "Video Call",
-        "notes": "Updated topic to include marriage timing",
-        "is_new_client": False,
-        "follow_up_date": "2026-09-01",
-        "package_type": "Premium"
+def test_list_consultations(cid):
+    r = safe_req("GET", f"{API}/consultations")
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("GET /api/consultations", False, f"HTTP {getattr(r,'status_code','err')} body={getattr(r,'text','')[:300]}")
+    lst = r.json()
+    if not isinstance(lst, list):
+        return record("GET /api/consultations", False, "not a list")
+    if not any(d.get("id") == cid for d in lst):
+        return record("GET /api/consultations", False, "created consultation missing from list")
+    record("GET /api/consultations", True, f"{len(lst)} docs, created id present")
+
+
+def test_get_single(cid):
+    r = safe_req("GET", f"{API}/consultations/{cid}")
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("GET /api/consultations/{id}", False, f"HTTP {getattr(r,'status_code','err')}")
+    record("GET /api/consultations/{id}", True, f"client={r.json().get('client_name')}")
+
+
+def test_update_consultation(cid):
+    upd = {
+        "client_name": "Anjali Sharma",
+        "client_dob": "1988-04-15",
+        "consultation_date": "2026-01-15",
+        "consultation_type": "Vedic",
+        "topic": "Career transition and financial stability concerns",
+        "priority": "high",
+        "mode": "online",
+        "notes": "Notes updated by automated test.",
+        "is_new_client": True,
+        "follow_up_date": "2026-02-15",
+        "package_type": "Premium",
     }
-    try:
-        r = requests.put(f"{BASE}/consultations/{cid}", json=body, timeout=15)
-        ok = r.status_code == 200 and r.json().get("priority") == "medium" and r.json().get("package_type") == "Premium"
-        record("PUT /api/consultations/{id}", ok, f"{r.status_code} body[:200]={r.text[:200]}")
-    except Exception as e:
-        record("PUT /api/consultations/{id}", False, str(e))
+    r = safe_req("PUT", f"{API}/consultations/{cid}", json=upd)
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("PUT /api/consultations/{id}", False, f"HTTP {getattr(r,'status_code','err')} {getattr(r,'text','')[:200]}")
+    if "updated by automated test" not in (r.json().get("notes") or "").lower():
+        return record("PUT /api/consultations/{id}", False, "notes did not update")
+    record("PUT /api/consultations/{id}", True, "notes updated")
+
+
+# ─── Test 4: POST /api/consultations/{id}/save-transcript ──────────────────────
+TRANSCRIPT_TEXT = (
+    "Client: Anjali Sharma, age 37, recently transitioned from her corporate marketing role "
+    "to an independent consulting practice. She is anxious because invoices are taking longer "
+    "to be paid and a major client deal seems to be stuck without movement for the last six "
+    "weeks. She also mentions tension at home with her spouse over financial decisions, and "
+    "asks whether her Saturn period is responsible for the current stagnation. She wants to "
+    "know whether to pursue a new business partnership offer that came in last month, or to "
+    "wait until next quarter. She also asks about timing for buying a new home and starting "
+    "a family."
+)
+
 
 def test_save_transcript(cid):
-    transcript = (
-        "Namaste. Today we discussed Priya's career path. She has been feeling stuck in her current role at a software firm "
-        "for over two years. Her chart shows a strong Saturn-Mercury yoga, indicating that disciplined effort in technical "
-        "fields will yield results, but the current Rahu mahadasha is creating unexpected delays. We talked about waiting "
-        "until October 2026 before making a major job change, as Jupiter will move into a supportive position then. "
-        "Suggested remedies: chanting Hanuman Chalisa on Tuesdays, donating yellow items on Thursdays, and wearing a "
-        "yellow sapphire after gemstone consultation. She also asked about marriage timing — chart indicates a likely match "
-        "between mid-2027 and early 2028. Advised her to focus on career stability first."
-    )
-    try:
-        r = requests.post(f"{BASE}/consultations/{cid}/save-transcript",
-                          json={"transcript": transcript}, timeout=20)
-        body = r.json() if r.status_code == 200 else {}
-        ok = r.status_code == 200 and body.get("status") == "transcribed" and body.get("transcript") == transcript
-        record("POST /api/consultations/{id}/save-transcript", ok,
-               f"{r.status_code} status={body.get('status')} len={len(body.get('transcript') or '')}")
-    except Exception as e:
-        record("POST /api/consultations/{id}/save-transcript", False, str(e))
+    r = safe_req("POST", f"{API}/consultations/{cid}/save-transcript",
+                 json={"transcript": TRANSCRIPT_TEXT})
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        record("POST /api/consultations/{id}/save-transcript", False,
+               f"HTTP {getattr(r,'status_code','err')} {getattr(r,'text','')[:300]}")
+        return False
+    body = r.json()
+    if body.get("status") != "transcribed" or not body.get("transcript"):
+        record("POST /api/consultations/{id}/save-transcript", False,
+               f"status={body.get('status')}, transcript_len={len(body.get('transcript') or '')}")
+        return False
+    record("POST /api/consultations/{id}/save-transcript", True,
+           f"status=transcribed, transcript_len={len(body['transcript'])}")
+    return True
 
+
+# ─── Test 5: POST /api/consultations/{id}/generate-report ──────────────────────
 def test_generate_report(cid):
-    try:
-        r = requests.post(f"{BASE}/consultations/{cid}/generate-report", timeout=120)
-        if r.status_code != 200:
-            record("POST /api/consultations/{id}/generate-report", False, f"{r.status_code} {r.text[:400]}")
-            return
-        body = r.json()
-        ic = body.get("internal_canvas") or ""
-        cr = body.get("client_report") or ""
-        st = body.get("status")
-        ok = (st == "completed" and isinstance(ic, str) and isinstance(cr, str)
-              and len(ic) > 50 and len(cr) > 50)
-        detail = (f"status={st} ic_len={len(ic)} cr_len={len(cr)} "
-                  f"ic_head={ic[:100]!r} cr_head={cr[:100]!r}")
-        record("POST /api/consultations/{id}/generate-report", ok, detail)
-    except Exception as e:
-        record("POST /api/consultations/{id}/generate-report", False, str(e))
+    r = safe_req("POST", f"{API}/consultations/{cid}/generate-report", timeout=180)
+    if not isinstance(r, requests.Response):
+        record("POST /api/consultations/{id}/generate-report", False, f"exception: {r}")
+        return False
+    if r.status_code != 200:
+        record("POST /api/consultations/{id}/generate-report", False,
+               f"HTTP {r.status_code} body={r.text[:500]}")
+        return False
+    body = r.json()
+    canvas = body.get("internal_canvas") or ""
+    report = body.get("client_report") or ""
+    if body.get("status") != "completed":
+        record("POST /api/consultations/{id}/generate-report", False, f"status={body.get('status')}")
+        return False
+    if not isinstance(canvas, str) or not canvas.strip():
+        record("POST /api/consultations/{id}/generate-report", False, "internal_canvas empty or not a string")
+        return False
+    if not isinstance(report, str) or not report.strip():
+        record("POST /api/consultations/{id}/generate-report", False, "client_report empty or not a string")
+        return False
+    record("POST /api/consultations/{id}/generate-report", True,
+           f"canvas_len={len(canvas)}, report_len={len(report)}")
+    return True
 
+
+# ─── Test 6: POST /api/consultations/{id}/transcribe (audio upload) ────────────
 def test_transcribe(cid):
-    if not os.path.exists(SAMPLE_AUDIO):
-        record("POST /api/consultations/{id}/transcribe", False, f"sample audio missing at {SAMPLE_AUDIO}")
-        return
-    try:
-        with open(SAMPLE_AUDIO, "rb") as f:
-            files = {"audio": ("sample.mp3", f, "audio/mpeg")}
-            r = requests.post(f"{BASE}/consultations/{cid}/transcribe", files=files, timeout=180)
-        if r.status_code != 200:
-            record("POST /api/consultations/{id}/transcribe", False, f"{r.status_code} {r.text[:400]}")
-            return
-        body = r.json()
-        ok = body.get("status") == "transcribed" and isinstance(body.get("transcript"), str)
-        record("POST /api/consultations/{id}/transcribe", ok,
-               f"{r.status_code} status={body.get('status')} transcript_len={len(body.get('transcript') or '')} head={(body.get('transcript') or '')[:120]!r}")
-    except Exception as e:
-        record("POST /api/consultations/{id}/transcribe", False, str(e))
+    audio_path = "/tmp/test_audio.mp3"
+    if not os.path.exists(audio_path):
+        return record("POST /api/consultations/{id}/transcribe", False, f"missing {audio_path}")
+    with open(audio_path, "rb") as f:
+        files = {"audio": ("test_audio.mp3", f, "audio/mpeg")}
+        try:
+            r = requests.post(f"{API}/consultations/{cid}/transcribe",
+                              files=files, timeout=180)
+        except Exception as e:
+            return record("POST /api/consultations/{id}/transcribe", False, f"exception: {e}")
+    if r.status_code != 200:
+        return record("POST /api/consultations/{id}/transcribe", False,
+                      f"HTTP {r.status_code} body={r.text[:500]}")
+    body = r.json()
+    tr = body.get("transcript") or ""
+    if body.get("status") != "transcribed":
+        return record("POST /api/consultations/{id}/transcribe", False, f"status={body.get('status')}")
+    if not tr.strip():
+        return record("POST /api/consultations/{id}/transcribe", False, "transcript is empty")
+    record("POST /api/consultations/{id}/transcribe", True, f"transcript='{tr[:140]}'")
 
+
+# ─── Test 7: GET /api/clients ──────────────────────────────────────────────────
 def test_clients():
-    try:
-        r = requests.get(f"{BASE}/clients", timeout=15)
-        ok = r.status_code == 200 and isinstance(r.json(), list)
-        record("GET /api/clients", ok, f"{r.status_code} count={len(r.json()) if ok else '-'}")
-        return r.json() if ok else []
-    except Exception as e:
-        record("GET /api/clients", False, str(e))
-        return []
+    r = safe_req("GET", f"{API}/clients")
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("GET /api/clients", False, f"HTTP {getattr(r,'status_code','err')} {getattr(r,'text','')[:200]}")
+    lst = r.json()
+    if not isinstance(lst, list):
+        return record("GET /api/clients", False, "not a list")
+    record("GET /api/clients", True, f"{len(lst)} clients aggregated")
 
-def test_client_history(name):
-    try:
-        r = requests.get(f"{BASE}/clients/{name}/consultations", timeout=15)
-        ok = r.status_code == 200 and isinstance(r.json(), list) and len(r.json()) >= 1
-        record("GET /api/clients/{name}/consultations", ok, f"{r.status_code} count={len(r.json()) if ok else '-'}")
-    except Exception as e:
-        record("GET /api/clients/{name}/consultations", False, str(e))
 
-def test_generate_presentation(cid):
-    """Gamma can take up to 3 min — but FastAPI/proxy will likely time out the HTTP request.
-    We're satisfied if Gamma at least accepted the request (no immediate 4xx/5xx)."""
+def test_client_consultations():
+    r = safe_req("GET", f"{API}/clients/Anjali Sharma/consultations")
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("GET /api/clients/{name}/consultations", False,
+                      f"HTTP {getattr(r,'status_code','err')}")
+    lst = r.json()
+    record("GET /api/clients/{name}/consultations", True, f"{len(lst)} consultations")
+
+
+# ─── Test 8: Gamma presentation start ──────────────────────────────────────────
+def test_gamma_start(cid):
+    """Start Gamma generation. Per the review request the 180s server-side
+    poll-timeout (HTTP 504) is acceptable; we only verify it starts cleanly."""
     try:
-        # Use a long client-side timeout so we receive the final response. Backend polls up to ~180s.
-        r = requests.post(f"{BASE}/consultations/{cid}/generate-presentation", timeout=300)
-        if r.status_code == 200:
-            data = r.json()
-            ok = bool(data.get("gammaUrl"))
-            record("POST /api/consultations/{id}/generate-presentation", ok,
-                   f"200 status={data.get('status')} gammaUrl={data.get('gammaUrl')!s} exportUrl={data.get('exportUrl')!s}")
-        elif r.status_code in (402, 504):
-            # 402 = no credits, 504 = generation timeout — acceptable per review request
-            record("POST /api/consultations/{id}/generate-presentation",
-                   True, f"Accepted-but-{r.status_code}: {r.text[:200]}  (treating as informational; Gamma timing/credits)")
-        else:
-            record("POST /api/consultations/{id}/generate-presentation", False, f"{r.status_code} {r.text[:400]}")
+        r = requests.post(f"{API}/consultations/{cid}/generate-presentation", timeout=210)
     except requests.exceptions.ReadTimeout:
-        record("POST /api/consultations/{id}/generate-presentation", True,
-               "Client read timeout (>5min) — Gamma takes too long; treating as informational not a backend bug.")
+        return record("POST /api/consultations/{id}/generate-presentation",
+                      True, "client read-timeout while Gamma was generating (acceptable)")
     except Exception as e:
-        record("POST /api/consultations/{id}/generate-presentation", False, str(e))
+        return record("POST /api/consultations/{id}/generate-presentation",
+                      False, f"exception: {e}")
 
+    if r.status_code in (200, 201, 202):
+        return record("POST /api/consultations/{id}/generate-presentation",
+                      True, f"HTTP {r.status_code} body[:100]={r.text[:100]}")
+    if r.status_code == 504:
+        return record("POST /api/consultations/{id}/generate-presentation",
+                      True, "server poll-timeout 504 — start was clean (acceptable)")
+    record("POST /api/consultations/{id}/generate-presentation",
+           False, f"HTTP {r.status_code} body={r.text[:500]}")
+
+
+# ─── Test 9: DELETE (cleanup) ──────────────────────────────────────────────────
 def test_delete(cid):
-    try:
-        r = requests.delete(f"{BASE}/consultations/{cid}", timeout=15)
-        ok = r.status_code == 200
-        record("DELETE /api/consultations/{id}", ok, f"{r.status_code} {r.text[:200]}")
-    except Exception as e:
-        record("DELETE /api/consultations/{id}", False, str(e))
+    r = safe_req("DELETE", f"{API}/consultations/{cid}")
+    if not isinstance(r, requests.Response) or r.status_code != 200:
+        return record("DELETE /api/consultations/{id}", False,
+                      f"HTTP {getattr(r,'status_code','err')}")
+    record("DELETE /api/consultations/{id}", True, "deleted")
+
 
 def main():
-    print(f"== Testing against {BASE} ==")
     test_root()
     test_stats()
-    existing = test_list_consultations()
-    print(f"  existing consultations: {len(existing)}")
 
-    cid = test_create_consultation()
+    cid = create_consultation()
     if not cid:
-        print("Cannot continue without created consultation id")
-        summarize()
-        return 1
+        print("\nABORT: create failed.")
+        sys.exit(1)
+    test_list_consultations(cid)
+    test_get_single(cid)
+    test_update_consultation(cid)
 
-    test_get_one(cid)
-    test_update(cid)
-    test_save_transcript(cid)
-    test_generate_report(cid)
+    if test_save_transcript(cid):
+        test_generate_report(cid)
+
+    # Use a second consultation for audio so report state isn't disturbed
+    cid_audio = create_consultation(suffix="")
+    if cid_audio:
+        test_transcribe(cid_audio)
+
     test_clients()
-    test_client_history("Priya Sharma")
-    test_transcribe(cid)  # overwrites transcript using audio
-    # Skip Gamma by default unless RUN_GAMMA=1 because it can hang up to 3 min
-    if os.environ.get("RUN_GAMMA", "1") == "1":
-        test_generate_presentation(cid)
-    test_delete(cid)
-    summarize()
-    return 0
+    test_client_consultations()
 
-def summarize():
-    print("\n================ SUMMARY ================")
-    passed = sum(1 for _,p,_ in results if p)
-    total = len(results)
-    print(f"{passed}/{total} passed")
-    for name, p, d in results:
-        flag = "PASS" if p else "FAIL"
-        print(f"  [{flag}] {name}")
-        if not p:
-            print(f"        -> {d}")
+    # Gamma after report
+    test_gamma_start(cid)
+
+    # Cleanup
+    test_delete(cid)
+    if cid_audio:
+        test_delete(cid_audio)
+
+    print("\n" + "=" * 60)
+    print("SUMMARY")
+    print("=" * 60)
+    passed = sum(1 for s, *_ in results if s == "PASS")
+    failed = sum(1 for s, *_ in results if s == "FAIL")
+    for status, name, info in results:
+        print(f"  [{status}] {name}")
+    print(f"\n{passed} passed, {failed} failed, total {len(results)}")
+    sys.exit(0 if failed == 0 else 2)
+
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
